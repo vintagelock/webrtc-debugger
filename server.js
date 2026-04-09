@@ -1,3 +1,4 @@
+// server.js
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
@@ -10,25 +11,41 @@ let peers = [];
 
 wss.on('connection', (ws) => {
   peers.push(ws);
-  console.log('New WebSocket connection');
+  console.log(`?? Client connected. Total peers: ${peers.length}`);
 
-  ws.on('message', (msg) => {
-    // Relay to all other peers
-    for (const peer of peers) {
+  // Optional welcome message
+  ws.send(JSON.stringify({ type: 'system', message: '? Connected to WebRTC signaling server' }));
+
+  ws.on('message', (message) => {
+    // Relay message to all other peers (perfect for multi-peer testing)
+    peers.forEach(peer => {
       if (peer !== ws && peer.readyState === WebSocket.OPEN) {
-        peer.send(msg);
+        peer.send(message);
       }
-    }
+    });
   });
 
   ws.on('close', () => {
-    peers = peers.filter((p) => p !== ws);
-    console.log('WebSocket connection closed');
+    peers = peers.filter(p => p !== ws);
+    console.log(`?? Client disconnected. Total peers: ${peers.length}`);
+  });
+});
+
+// NEW: ICE config API endpoint
+app.get('/api/v1/iceconfig', (req, res) => {
+  res.json({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'turn:192.168.3.53:3478', username: 'test', credential: 'test123' }
+    ],
+    comment: 'Dynamically served ICE configuration - add more TURN servers here in production'
   });
 });
 
 app.use(express.static('public'));
 
-server.listen(3000, () => {
-  console.log('WebRTC test server running at http://localhost:3000');
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`?? WebRTC Signaling + ICE Config Server running at http://localhost:${PORT}`);
+  console.log(`   ICE config available at http://localhost:${PORT}/api/v1/iceconfig`);
 });
